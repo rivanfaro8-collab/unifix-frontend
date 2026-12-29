@@ -11,6 +11,10 @@ web-build/
 .env.*
 !.env.example
 
+# Generated native projects
+android/
+ios/
+
 # Android local configuration
 android/local.properties
 

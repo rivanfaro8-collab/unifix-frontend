@@ -1,23 +1,25 @@
 {
   "expo": {
-    "name": "unifix-frontend",
-    "slug": "unifix-frontend",
+    "name": "Unifix",
+    "slug": "unifix",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "unifixfrontend",
+    "scheme": "unifix",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "package": "com.unifix.maintenance",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "usesCleartextTraffic": true
     },
     "web": {
       "output": "server",
@@ -33,6 +35,20 @@
           "imageWidth": 76
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Unifix to scan room QR codes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Unifix to attach maintenance photos.",
+          "cameraPermission": "Allow Unifix to take maintenance photos."
+        }
+      ],
+      "expo-notifications",
       "expo-secure-store",
       "expo-localization",
       "expo-image"
