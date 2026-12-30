@@ -1,337 +1,249 @@
 import { Ionicons } from '@expo/vector-icons'
-import { router } from 'expo-router'
-import { StatusBar } from 'expo-status-bar'
-import { useState } from 'react'
+import { Link, useRouter, type Href } from 'expo-router'
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
-  useColorScheme,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { getAuthErrorMessage } from '@/features/auth/auth.service'
+import { useAppTheme } from '@/store/theme-store'
 import { useAuthStore } from '@/store/auth-store'
+import ThemedButton from '@/components/ui/ThemedButton'
+import ThemedText from '@/components/ui/ThemedText'
+import ThemedTextInput from '@/components/ui/ThemedTextInput'
+import ThemedView from '@/components/ui/ThemedView'
 
-export default function LoginScreen() {
-  const isDark = useColorScheme() === 'dark'
+export default function Login() {
+  const router = useRouter()
+  const theme = useAppTheme()
+  const emailInputRef = useRef<TextInput>(null)
+  const passwordInputRef = useRef<TextInput>(null)
 
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [validationError, setValidationError] = useState('')
-
+  const { t } = useTranslation()
   const login = useAuthStore((state) => state.login)
   const isLoading = useAuthStore((state) => state.isLoading)
   const error = useAuthStore((state) => state.error)
   const clearError = useAuthStore((state) => state.clearError)
-
-  const colors = {
-    background: isDark ? '#101827' : '#F5F7FB',
-    card: isDark ? '#1B2638' : '#FFFFFF',
-    text: isDark ? '#F8FAFC' : '#172033',
-    muted: isDark ? '#A0AEC0' : '#64748B',
-    border: isDark ? '#344156' : '#E2E8F0',
-    primary: '#2563EB',
-    input: isDark ? '#141E2E' : '#F8FAFC',
-  }
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [isPasswordHidden, setIsPasswordHidden] = useState(true)
+  const [validationError, setValidationError] = useState('')
 
   const handleLogin = async () => {
-    setValidationError('')
+    if (isLoading) return
     clearError()
-
+    setValidationError('')
     if (!email.trim() || !password) {
       setValidationError('Please enter your email and password.')
       return
     }
-
     try {
-      await login({
-        email: email.trim(),
-        password,
-      })
-
-      router.replace('/(main)')
-    } catch {
-      // Error is displayed using the Zustand store.
+      await login({ email: email.trim(), password })
+      if (!useAuthStore.getState().isAuthenticated) {
+        throw new Error('Login failed.')
+      }
+      router.replace('/(main)/dashboard' as Href)
+    } catch (loginError) {
+      setValidationError(getAuthErrorMessage(loginError))
     }
   }
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: colors.background }]}
-    >
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-
+    <ThemedView safe style={styles.screen}>
       <KeyboardAvoidingView
-        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
+        style={styles.keyboardArea}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          style={styles.scrollView}
+          onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
+          contentContainerStyle={[styles.scrollContent, { minHeight: viewportHeight }]}
           keyboardShouldPersistTaps='handled'
+          keyboardDismissMode={
+            Platform.OS === 'ios' ? 'interactive' : 'on-drag'
+          }
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+          showsVerticalScrollIndicator={false}
         >
-          <View style={styles.container}>
-            <View style={styles.brandContainer}>
-              <View style={styles.logo}>
-                <Ionicons name='construct' size={34} color='#FFFFFF' />
-              </View>
-
-              <Text style={[styles.brand, { color: colors.text }]}>UNIFIX</Text>
-
-              <Text style={[styles.subtitle, { color: colors.muted }]}>
-                University Maintenance System
-              </Text>
+          <View style={styles.centeredBlock}>
+            <View style={styles.brandingBlock}>
+              <ThemedText title style={styles.brand} translate={false}>Unifix</ThemedText>
             </View>
 
-            <View style={[styles.card, { backgroundColor: colors.card }]}>
-              <Text style={[styles.heading, { color: colors.text }]}>
-                Welcome back
-              </Text>
-
-              <Text style={[styles.description, { color: colors.muted }]}>
-                Sign in to access your university workspace.
-              </Text>
-
-              <Text style={[styles.label, { color: colors.text }]}>
-                Email address
-              </Text>
-
-              <View
-                style={[
-                  styles.inputContainer,
-                  {
-                    backgroundColor: colors.input,
-                    borderColor: colors.border,
-                  },
-                ]}
+            <View style={styles.formContent}>
+              <Pressable
+                onPress={() => emailInputRef.current?.focus()}
+                style={styles.inputContainer}
               >
-                <Ionicons name='mail-outline' size={20} color={colors.muted} />
-
-                <TextInput
-                  style={[styles.input, { color: colors.text }]}
-                  placeholder='Enter your email'
-                  placeholderTextColor={colors.muted}
+                <ThemedTextInput
+                  ref={emailInputRef}
                   value={email}
-                  onChangeText={(value) => {
-                    setEmail(value)
-                    clearError()
-                    setValidationError('')
-                  }}
-                  keyboardType='email-address'
+                  onChangeText={(value) => { setEmail(value); clearError(); setValidationError('') }}
+                  editable={!isLoading}
+                  placeholder='Email'
                   autoCapitalize='none'
                   autoCorrect={false}
+                  keyboardType='email-address'
                   autoComplete='email'
-                  editable={!isLoading}
+                  textContentType='emailAddress'
+                  returnKeyType='next'
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
+                  style={styles.input}
                 />
-              </View>
+              </Pressable>
 
-              <Text style={[styles.label, { color: colors.text }]}>
-                Password
-              </Text>
-
-              <View
-                style={[
-                  styles.inputContainer,
-                  {
-                    backgroundColor: colors.input,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name='lock-closed-outline'
-                  size={20}
-                  color={colors.muted}
-                />
-
-                <TextInput
-                  style={[styles.input, { color: colors.text }]}
-                  placeholder='Enter your password'
-                  placeholderTextColor={colors.muted}
+              <View style={styles.passwordContainer}>
+                <ThemedTextInput
+                  ref={passwordInputRef}
                   value={password}
-                  onChangeText={(value) => {
-                    setPassword(value)
-                    clearError()
-                    setValidationError('')
-                  }}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize='none'
-                  autoComplete='current-password'
+                  onChangeText={(value) => { setPassword(value); clearError(); setValidationError('') }}
                   editable={!isLoading}
+                  placeholder='Password'
+                  secureTextEntry={isPasswordHidden}
+                  autoCapitalize='none'
+                  autoCorrect={false}
+                  autoComplete='current-password'
+                  textContentType='password'
+                  returnKeyType='done'
                   onSubmitEditing={handleLogin}
-                  returnKeyType='go'
+                  style={styles.passwordInput}
                 />
-
                 <Pressable
-                  onPress={() => setShowPassword(!showPassword)}
+                  onPress={() => setIsPasswordHidden((hidden) => !hidden)}
+                  accessibilityRole='button'
+                  accessibilityLabel={
+                    t(isPasswordHidden ? 'Show password' : 'Hide password')
+                  }
                   hitSlop={10}
+                  style={styles.passwordToggle}
                 >
                   <Ionicons
-                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                    size={21}
-                    color={colors.muted}
+                    name={isPasswordHidden ? 'eye-outline' : 'eye-off-outline'}
+                    size={23}
+                    color={theme.text}
                   />
                 </Pressable>
               </View>
 
-              {(error || validationError) && (
-                <View style={styles.errorContainer}>
-                  <Ionicons
-                    name='alert-circle-outline'
-                    size={18}
-                    color='#DC2626'
-                  />
-                  <Text style={styles.errorText}>
-                    {validationError || error}
-                  </Text>
-                </View>
-              )}
+              {validationError || error ? (
+                <ThemedText
+                  accessibilityLiveRegion='polite'
+                  style={[styles.error, { color: theme.danger }]}
+                >
+                  {validationError || error}
+                </ThemedText>
+              ) : null}
 
-              <Pressable
-                style={[
-                  styles.loginButton,
-                  { backgroundColor: colors.primary },
-                  isLoading && styles.disabledButton,
-                ]}
-                onPress={handleLogin}
-                disabled={isLoading}
+              <Link
+                href={'/(auth)/forgot-password' as Href}
+                style={styles.forgotPasswordLink}
               >
-                {isLoading ? (
-                  <ActivityIndicator color='#FFFFFF' />
-                ) : (
-                  <>
-                    <Text style={styles.loginButtonText}>Sign In</Text>
-                    <Ionicons name='arrow-forward' size={19} color='#FFFFFF' />
-                  </>
-                )}
-              </Pressable>
-            </View>
+                <ThemedText style={styles.forgotPasswordText}>
+                  Forgot password?
+                </ThemedText>
+              </Link>
 
-            <Text style={[styles.footer, { color: colors.muted }]}>
-              Unifix · University Maintenance System
-            </Text>
+              <ThemedButton
+                onPress={handleLogin}
+                accessibilityRole='button'
+                accessibilityLabel='Log in'
+                disabled={isLoading}
+                style={styles.loginButton}
+              >
+                <ThemedText style={styles.buttonText}>
+                  {isLoading ? 'Logging in...' : 'Login'}
+                </ThemedText>
+              </ThemedButton>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </ThemedView>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: {
+  screen: {
     flex: 1,
   },
-  safeArea: {
+  keyboardArea: {
     flex: 1,
   },
+  scrollView: { flex: 1 },
+  centeredBlock: { width: '100%', alignSelf: 'center' },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
+    paddingVertical: 32,
   },
-  container: {
-    width: '100%',
-    maxWidth: 440,
-    alignSelf: 'center',
-  },
-  brandContainer: {
-    alignItems: 'center',
-    marginBottom: 34,
-  },
-  logo: {
-    width: 68,
-    height: 68,
-    borderRadius: 20,
-    backgroundColor: '#2563EB',
+  brandingBlock: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 15,
+    marginBottom: 34,
+    paddingHorizontal: 20,
   },
-  brand: {
-    fontSize: 30,
-    fontWeight: '800',
-    letterSpacing: 3,
-  },
-  subtitle: {
-    fontSize: 13,
-    marginTop: 6,
-  },
-  card: {
-    borderRadius: 22,
-    padding: 24,
-    elevation: 3,
-    shadowColor: '#000000',
-    shadowOpacity: 0.07,
-    shadowRadius: 15,
-    shadowOffset: { width: 0, height: 5 },
-  },
-  heading: {
-    fontSize: 25,
-    fontWeight: '700',
-  },
-  description: {
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 8,
-    marginBottom: 27,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 9,
+  brand: { fontSize: 40, fontWeight: '800' },
+  error: { width: '80%', marginBottom: 12, fontSize: 14, fontWeight: '600' },
+  formContent: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 0,
   },
   inputContainer: {
-    height: 54,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    marginBottom: 21,
+    width: '80%',
+    marginBottom: 14,
+    zIndex: 2,
+    elevation: 2,
   },
   input: {
-    flex: 1,
-    fontSize: 14,
-    height: '100%',
+    width: '100%',
+  },
+  passwordContainer: {
+    width: '80%',
+    position: 'relative',
+    marginBottom: 14,
+  },
+  passwordInput: {
+    width: '100%',
+    paddingRight: 54,
+  },
+  passwordToggle: {
+    position: 'absolute',
+    right: 16,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  forgotPasswordLink: {
+    alignSelf: 'flex-end',
+    width: '80%',
+    marginTop: 1,
+    marginRight: '10%',
+    marginBottom: 12,
+  },
+  forgotPasswordText: {
+    textAlign: 'right',
+    fontWeight: '600',
   },
   loginButton: {
-    height: 54,
-    borderRadius: 12,
-    marginTop: 8,
-    flexDirection: 'row',
-    justifyContent: 'center',
+    width: '80%',
     alignItems: 'center',
-    gap: 12,
   },
-  loginButtonText: {
+  buttonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
-  },
-  disabledButton: {
-    opacity: 0.7,
-  },
-  errorContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  errorText: {
-    color: '#DC2626',
-    fontSize: 13,
-    flex: 1,
-  },
-  footer: {
-    textAlign: 'center',
-    fontSize: 12,
-    marginTop: 26,
   },
 })

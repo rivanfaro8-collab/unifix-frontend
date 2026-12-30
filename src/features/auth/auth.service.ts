@@ -11,7 +11,7 @@ export interface AuthUser {
   id: number
   name: string
   email: string
-  phone: string
+  phone: string | null
   type: string
   is_active: number
   roles: {
@@ -23,6 +23,7 @@ export interface AuthUser {
     role: { id: number; name: string }
     scope_type: string
     scope_id: number | null
+    scope?: { id: number | null; name: string | null; university?: { id: number | null; name: string | null }; faculty?: { id: number | null; name: string | null; university?: { id: number | null; name: string | null } } }
   }[]
 }
 
@@ -88,5 +89,26 @@ export async function logout(): Promise<void> {
     await api.post('/auth/logout')
   } finally {
     await SecureStore.deleteItemAsync(TOKEN_KEY)
+  }
+}
+
+export async function changePassword(credentials: { currentPassword: string; newPassword: string }): Promise<void> {
+  try {
+    const response = await api.post<{ success: boolean; message: string }>('/auth/change-password', {
+      current_password: credentials.currentPassword,
+      password: credentials.newPassword,
+    })
+    if (!response.data.success) throw new Error(response.data.message)
+  } catch (error) {
+    throw new Error(getAuthErrorMessage(error))
+  }
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  try {
+    const response = await api.post<{ success: boolean; message: string }>('/auth/forget-password', { email })
+    if (!response.data.success) throw new Error(response.data.message)
+  } catch (error) {
+    throw new Error(getAuthErrorMessage(error))
   }
 }

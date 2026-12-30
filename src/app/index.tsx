@@ -1,5 +1,6 @@
-import { Redirect } from 'expo-router'
-
+import { Redirect, type Href } from 'expo-router'
+import { useAuthStore } from '@/store/auth-store'
 export default function Index() {
-  return <Redirect href='/(auth)/login' />
+  const signedIn = useAuthStore((state) => state.isAuthenticated)
+  return <Redirect href={(signedIn ? '/(main)/dashboard' : '/(auth)/login') as Href} />
 }
