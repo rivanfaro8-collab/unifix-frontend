@@ -1,25 +1,25 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useAuthStore } from '@/store/auth-store'
+import { isSuperAdmin } from '@/features/admin/access'
+import { preloadAdmin } from '@/features/admin/admin.cache'
 
-interface AppProvidersProps {
-  children: ReactNode
-}
-
-export function AppProviders({ children }: AppProvidersProps) {
-  const [queryClient] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: {
-            staleTime: 30 * 1000,
-            retry: 1,
-            refetchOnWindowFocus: false,
-          },
-        },
-      }),
-  )
-
-  return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-  )
+export function AppProviders({ children }: { children: ReactNode }) {
+  const user = useAuthStore((state) => state.user)
+  const superAdmin = isSuperAdmin(user)
+  const [queryClient] = useState(() => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { staleTime: 30 * 1000, retry: 1, refetchOnWindowFocus: false } },
+    })
+    client.setQueryDefaults(['admin'], {
+      staleTime: Infinity, gcTime: Infinity, retry: 0,
+      refetchOnMount: false, retryOnMount: false, refetchOnReconnect: false, refetchOnWindowFocus: false,
+    })
+    return client
+  })
+  useEffect(() => {
+    if (superAdmin) void preloadAdmin(queryClient)
+  }, [queryClient, superAdmin])
+  useEffect(() => () => { void queryClient.cancelQueries(); queryClient.clear() }, [queryClient])
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
