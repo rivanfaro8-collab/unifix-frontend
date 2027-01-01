@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, type ComponentRef } from 'react'
 import { TextInput, type TextInputProps } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -6,7 +6,7 @@ import { useAppTheme } from '@/store/theme-store'
 
 type ThemedTextInputProps = TextInputProps
 
-const ThemedTextInput = forwardRef<TextInput, ThemedTextInputProps>(
+const ThemedTextInput = forwardRef<ComponentRef<typeof TextInput>, ThemedTextInputProps>(
   function ThemedTextInput(
     { style, placeholderTextColor, placeholder, ...props },
     ref,

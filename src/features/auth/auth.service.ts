@@ -84,11 +84,41 @@ export async function login(credentials: LoginCredentials): Promise<AuthUser> {
   }
 }
 
-export async function logout(): Promise<void> {
+export async function restoreSession(): Promise<AuthUser | null> {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY)
+  if (!token) return null
+
   try {
-    await api.post('/auth/logout')
-  } finally {
-    await SecureStore.deleteItemAsync(TOKEN_KEY)
+    const response = await api.get<{ success: boolean; message: string; data: AuthUser }>('/auth/me')
+    const { success, data, message } = response.data
+    if (!success || !data?.id) throw new Error(message || 'Could not restore your session.')
+    if (!data.is_active) {
+      await SecureStore.deleteItemAsync(TOKEN_KEY)
+      return null
+    }
+    return data
+  } catch (error) {
+    if (axios.isAxiosError(error) && [401, 403].includes(error.response?.status ?? 0)) {
+      await SecureStore.deleteItemAsync(TOKEN_KEY)
+      return null
+    }
+    // A disconnected VPN or stopped backend is not an expired login.
+    throw new Error(getAuthErrorMessage(error))
+  }
+}
+
+export async function logout(): Promise<void> {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY)
+  // Clear the local session before waiting for the remote server.
+  await SecureStore.deleteItemAsync(TOKEN_KEY)
+  if (token) {
+    // Use the captured old token, even if another user signs in immediately.
+    void api.post('/auth/logout', undefined, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 5000,
+    }).catch(() => {
+      // Local logout succeeds even if the backend is temporarily unreachable.
+    })
   }
 }
 

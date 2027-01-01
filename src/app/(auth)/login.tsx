@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons'
 import { Link, useRouter, type Href } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   KeyboardAvoidingView,
@@ -23,8 +23,8 @@ import ThemedView from '@/components/ui/ThemedView'
 export default function Login() {
   const router = useRouter()
   const theme = useAppTheme()
-  const emailInputRef = useRef<TextInput>(null)
-  const passwordInputRef = useRef<TextInput>(null)
+  const emailInputRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const passwordInputRef = useRef<ComponentRef<typeof TextInput>>(null)
 
   const { t } = useTranslation()
   const login = useAuthStore((state) => state.login)
