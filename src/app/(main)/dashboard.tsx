@@ -3,12 +3,13 @@ import ThemedText from '@/components/ui/ThemedText'
 import ThemedCard from '@/components/ui/ThemedCard'
 import ThemedView from '@/components/ui/ThemedView'
 import SuperAdminDashboard from '@/components/admin/SuperAdminDashboard'
-import { isSuperAdmin } from '@/features/admin/access'
+import ReportActions from '@/components/reports/ReportActions'
+import { canAccessAdmin } from '@/features/admin/access'
 import { useAuthStore } from '@/store/auth-store'
 
 export default function DashboardScreen() {
   const user = useAuthStore((state) => state.user)
-  if (isSuperAdmin(user)) return <SuperAdminDashboard />
+  if (canAccessAdmin(user)) return <SuperAdminDashboard />
   return (
     <ThemedView style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -17,6 +18,7 @@ export default function DashboardScreen() {
           <ThemedText title translate={false} style={styles.name}>{user?.name}</ThemedText>
           <ThemedText>Welcome to Unifix.</ThemedText>
         </ThemedCard>
+        <ReportActions />
       </ScrollView>
     </ThemedView>
   )

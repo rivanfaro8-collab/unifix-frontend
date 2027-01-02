@@ -4,6 +4,19 @@ export function isSuperAdmin(user: AuthUser | null): boolean {
   return user?.roles?.some((role) => role.name === 'SUPER_ADMIN') ?? false
 }
 
+export function universityAdminId(user: AuthUser | null): number | null {
+  if (!user?.is_active || !['Admin', 'University Admin'].includes(user.type) ||
+      user.roles?.length !== 1 || user.roles[0].name !== 'ADMIN') return null
+  const ids = [...new Set((user.scopes ?? []).filter((scope) =>
+    scope.role?.name === 'ADMIN' && scope.scope_type === 'UNIVERSITY' &&
+    typeof scope.scope_id === 'number' && scope.scope_id > 0).map((scope) => scope.scope_id))]
+  return ids.length === 1 ? ids[0] : null
+}
+
+export function canAccessAdmin(user: AuthUser | null): boolean {
+  return isSuperAdmin(user) || universityAdminId(user) !== null
+}
+
 export const ACCOUNT_TYPES = [
   { type: 'Student', role: 'USER', scope: 'DEPARTMENT' },
   { type: 'Teacher', role: 'USER', scope: 'DEPARTMENT' },

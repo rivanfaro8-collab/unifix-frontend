@@ -4,11 +4,12 @@ import { Alert, StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { getAuthErrorMessage } from '@/features/auth/auth.service'
 import { setAccountActive, updateAccount, resetAccountPassword, deleteAccount, managerUniversityId, type ManagedUser } from '@/features/admin/admin.service'
-import { displayAccountType } from '@/features/admin/access'
+import { displayAccountType, universityAdminId } from '@/features/admin/access'
 import { adminQueries, cacheUser, removeCachedUser, scopeName } from '@/features/admin/admin.cache'
 import ThemedText from '@/components/ui/ThemedText'
 import ThemedTextInput from '@/components/ui/ThemedTextInput'
 import { ActionButton, AdminModal, Notice } from './AdminUI'
+import { useAuthStore } from '@/store/auth-store'
 import ManagerBuildingEditor, { useManagerBuildingDraft } from './ManagerBuildingEditor'
 
 export default function AccountDetails({ user, onClose }: { user: ManagedUser; onClose: () => void }) {
@@ -24,7 +25,9 @@ export default function AccountDetails({ user, onClose }: { user: ManagedUser; o
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [failed, setFailed] = useState(false)
-  const protectedAccount = user.type === 'Super Admin' || user.roles?.some((role) => role.name === 'SUPER_ADMIN')
+  const me = useAuthStore((state) => state.user)
+  const protectedAccount = user.id === me?.id || user.type === 'Super Admin' || user.roles?.some((role) => role.name === 'SUPER_ADMIN') ||
+    (universityAdminId(me) !== null && (user.roles?.some((role) => role.name === 'ADMIN') || ['Admin', 'University Admin'].includes(user.type)))
 
   const isManager = user.roles?.some((role) => role.name === 'MANAGER') || user.type === 'Manager'
   const manager = useManagerBuildingDraft(user.id, managerUniversityId(record), !protectedAccount && isManager)
@@ -120,7 +123,7 @@ export default function AccountDetails({ user, onClose }: { user: ManagedUser; o
         <ThemedText title>Assigned scopes</ThemedText>
         {record.scopes.map((scope) => <ScopeLabel key={scope.user_scope_id} scope={scope} />)}
       </View>}
-      {protectedAccount ? <Notice message="Developer account — changes are disabled." /> : <>
+      {protectedAccount ? <Notice message="This account cannot be managed from here." /> : <>
         {isManager && <ManagerBuildingEditor editor={manager} busy={busy} />}
         {resetOpen && <View style={{ gap: 8, marginTop: 12 }}>
           <ThemedText title>Reset password</ThemedText>

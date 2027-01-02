@@ -4,6 +4,8 @@ import { router, type Href } from 'expo-router'
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { useAuthStore } from '@/store/auth-store'
+import { universityAdminId } from '@/features/admin/access'
 import { useAppTheme } from '@/store/theme-store'
 import {
   adminQueries, activeManagers, buildingManagerCoverage, type ManagerAssignmentRead,
@@ -67,7 +69,9 @@ function LocationEditor({ editor, initialUniversity, onClose, onOutcome, onDelet
   const item = editor.item
   const [name, setName] = useState(item?.name ?? '')
   const [code, setCode] = useState(editor.kind === 'room' ? editor.item?.code ?? '' : '')
-  const [university, setUniversity] = useState<number | null>(editor.kind === 'building' ? editor.item?.university_id ?? (initialUniversity > 0 ? initialUniversity : null) : null)
+  const fixedUniversity = universityAdminId(useAuthStore((state) => state.user))
+  const [selectedUniversity, setUniversity] = useState<number | null>(editor.kind === 'building' ? editor.item?.university_id ?? (initialUniversity > 0 ? initialUniversity : null) : null)
+  const university = fixedUniversity ?? selectedUniversity
   const [showLinks, setShowLinks] = useState(false)
   const buildingId = editor.kind === 'building' ? editor.item?.id : undefined
   const links = useQuery({
@@ -152,9 +156,12 @@ function LocationEditor({ editor, initialUniversity, onClose, onOutcome, onDelet
     </>}
     {kind === 'floor' && !item && <Notice message="An Other room will be created automatically." />}
     {kind === 'building' && <>
-      <ChoiceField label="University" value={university} onChange={setUniversity}
+      {fixedUniversity !== null ? <View style={{ gap: 4 }}>
+        <ThemedText title>University</ThemedText>
+        <ThemedText translate={false}>{universities.data?.find((u) => u.id === fixedUniversity)?.name ?? '—'}</ThemedText>
+      </View> : <ChoiceField label="University" value={university} onChange={setUniversity}
         options={(universities.data ?? []).map((u) => ({ value: u.id, label: u.name, translated: false }))}
-        disabled={busy} />
+        disabled={busy} />}
       {!!item && <>
         <ActionButton label={showLinks ? 'Hide optional department links' : 'Show optional department links'} onPress={() => setShowLinks((value) => !value)} disabled={busy} />
         {showLinks && (links.isPending ? <Loading /> : links.isError ? <Notice error message={getAuthErrorMessage(links.error)} /> : <>
@@ -221,14 +228,16 @@ export default function BuildingsScreen({ buildingId }: { buildingId?: number })
   const usersReady = users.isSuccess && users.data.every((user) => Array.isArray(user.scopes))
   const queries = [buildings, floors, rooms, universities]
   const refreshing = useIsFetching({ queryKey: ['admin'] }) > 0
-  const [filter, setFilter] = useState(ALL)
+  const fixedUniversity = universityAdminId(useAuthStore((state) => state.user))
+  const [selectedFilter, setFilter] = useState(ALL)
+  const filter = fixedUniversity ?? selectedFilter
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [message, setMessage] = useState('')
   const [repairing, setRepairing] = useState<number | null>(null)
   const repairLock = useRef(false)
   const ready = queries.every((query) => query.data !== undefined)
-  const building = buildings.data?.find((b) => b.id === buildingId)
+  const building = buildings.data?.find((b) => b.id === buildingId && (fixedUniversity === null || b.university_id === fixedUniversity))
   const availableWidth = Math.min(width, 760) - 32
   const buildingSize = Math.min(230, Math.floor((availableWidth - 12) / 2))
   const roomSize = Math.max(64, Math.min(148, Math.floor((availableWidth - 42) / 3)))
@@ -270,8 +279,8 @@ export default function BuildingsScreen({ buildingId }: { buildingId?: number })
       </> : <Loading /> : <>
         {queries.some((query) => query.isError) && <Notice error message="Some data could not be refreshed. Showing cached records." />}
         {buildingId === undefined ? <>
-          <ChoiceField label="University" value={filter} onChange={setFilter}
-            options={[{ value: ALL, label: 'All universities' }, { value: UNASSIGNED, label: 'Unassigned' }, ...(universities.data ?? []).map((u) => ({ value: u.id, label: u.name, translated: false }))]} />
+          {fixedUniversity === null && <ChoiceField label="University" value={filter} onChange={setFilter}
+            options={[{ value: ALL, label: 'All universities' }, { value: UNASSIGNED, label: 'Unassigned' }, ...(universities.data ?? []).map((u) => ({ value: u.id, label: u.name, translated: false }))]} />}
           <ThemedTextInput value={search} onChangeText={setSearch} placeholder="Search buildings" />
           <View style={styles.tiles}>
             {filtered.map((b) => {

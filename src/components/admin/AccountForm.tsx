@@ -2,24 +2,27 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { getAuthErrorMessage } from '@/features/auth/auth.service'
-import { ACCOUNT_TYPES, type AccountType } from '@/features/admin/access'
+import { ACCOUNT_TYPES, universityAdminId, type AccountType } from '@/features/admin/access'
 import { adminKeys, createAccount, buildingsForUniversity } from '@/features/admin/admin.service'
 import { adminQueries, cacheUser } from '@/features/admin/admin.cache'
 import ThemedTextInput from '@/components/ui/ThemedTextInput'
 import ThemedText from '@/components/ui/ThemedText'
 import { ActionButton, AdminModal, ChoiceField, Loading, Notice } from './AdminUI'
 import BuildingPicker from './BuildingPicker'
+import { useAuthStore } from '@/store/auth-store'
 
-const availableTypes = ACCOUNT_TYPES
 export default function AccountForm({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient()
+  const fixedUniversity = universityAdminId(useAuthStore((state) => state.user))
+  const availableTypes = ACCOUNT_TYPES.filter((item) => fixedUniversity === null || item.role !== 'ADMIN')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [type, setType] = useState<AccountType | null>(null)
-  const [universityId, setUniversityId] = useState<number | null>(null)
+  const [selectedUniversity, setUniversityId] = useState<number | null>(null)
+  const universityId = fixedUniversity ?? selectedUniversity
   const [facultyId, setFacultyId] = useState<number | null>(null)
   const [departmentId, setDepartmentId] = useState<number | null>(null)
   const [buildingIds, setBuildingIds] = useState<number[]>([])
@@ -88,9 +91,12 @@ export default function AccountForm({ onClose }: { onClose: () => void }) {
       {account && <View>
         {universities.isPending && <Loading />}
         {universities.isError && <><Notice error message={getAuthErrorMessage(universities.error)} /><ActionButton label="Retry" onPress={() => void universities.refetch()} /></>}
-        <ChoiceField<number> label="University" value={universityId}
+        {fixedUniversity !== null ? <View style={{ gap: 4 }}>
+          <ThemedText title>University</ThemedText>
+          <ThemedText translate={false}>{universities.data?.find((u) => u.id === fixedUniversity)?.name ?? '—'}</ThemedText>
+        </View> : <ChoiceField<number> label="University" value={universityId}
           options={(universities.data ?? []).filter((item) => !!item.is_active).map((item) => ({ value: item.id, label: item.name, translated: false }))}
-          disabled={busy} onChange={(value) => { setUniversityId(value); setFacultyId(null); setDepartmentId(null); setBuildingIds([]) }} />
+          disabled={busy} onChange={(value) => { setUniversityId(value); setFacultyId(null); setDepartmentId(null); setBuildingIds([]) }} />}
         {universities.isSuccess && !universities.data.some((item) => !!item.is_active) && <Notice message="No active universities found." />}
         {universityId !== null && account.scope !== 'UNIVERSITY' && <>
           {faculties.isPending && <Loading />}

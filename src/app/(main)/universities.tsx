@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native'
 import { useAuthStore } from '@/store/auth-store'
 import { useAppTheme } from '@/store/theme-store'
-import { isSuperAdmin } from '@/features/admin/access'
+import { canAccessAdmin, universityAdminId } from '@/features/admin/access'
 import { getAuthErrorMessage } from '@/features/auth/auth.service'
 import {
   checkOrganizationDeletion, createOrganization, deleteOrganization, updateOrganization,
@@ -108,12 +108,13 @@ function Leadership({ kind, item }: { kind: OrganizationKind; item: HierarchyRec
 }
 
 export default function Universities() {
-  const allowed = isSuperAdmin(useAuthStore((state) => state.user))
+  const user = useAuthStore((state) => state.user)
+  const allowed = canAccessAdmin(user)
   if (!allowed) return <Redirect href={'/(main)/dashboard' as Href} />
-  return <AcademicHierarchy />
+  return <AcademicHierarchy fixedUniversity={universityAdminId(user)} />
 }
 
-function AcademicHierarchy() {
+function AcademicHierarchy({ fixedUniversity }: { fixedUniversity: number | null }) {
   const theme = useAppTheme()
   const client = useQueryClient()
   const { t } = useTranslation()
@@ -130,9 +131,10 @@ function AcademicHierarchy() {
   const matches = (name: string) => name.toLowerCase().includes(term)
   const facultyList = faculties.data ?? []
   const departmentList = departments.data ?? []
-  const filtered = (universities.data ?? []).filter((u) => matches(u.name) || facultyList.some((f) =>
-    f.university?.id === u.id && (matches(f.name) || departmentList.some((d) => d.faculty?.id === f.id && matches(d.name)))))
+  const filtered = (universities.data ?? []).filter((u) => (fixedUniversity === null || u.id === fixedUniversity) && (matches(u.name) || facultyList.some((f) =>
+    f.university?.id === u.id && (matches(f.name) || departmentList.some((d) => d.faculty?.id === f.id && matches(d.name))))))
   function openEditor(kind: OrganizationKind, item: HierarchyRecord | null, parent: NamedRecord | null = null) {
+    if (fixedUniversity !== null && kind === 'university') return
     setEditor({ kind, item, parent })
   }
   function menu(kind: OrganizationKind, item: HierarchyRecord, parent: NamedRecord | null = null) {
@@ -149,9 +151,9 @@ function AcademicHierarchy() {
   return (
     <ThemedView style={{ flex: 1 }}>
       <View style={styles.header}>
-        <ThemedText title style={styles.title}>Universities</ThemedText>
-        <ActionButton label="Create university" icon="add-outline" onPress={() => openEditor('university', null)} disabled={!universities.data} />
-        <ThemedTextInput value={search} onChangeText={setSearch} placeholder="Search universities, faculties or departments" />
+        <ThemedText title style={styles.title}>{fixedUniversity === null ? 'Universities' : 'Organization'}</ThemedText>
+        {fixedUniversity === null && <ActionButton label="Create university" icon="add-outline" onPress={() => openEditor('university', null)} disabled={!universities.data} />}
+        <ThemedTextInput value={search} onChangeText={setSearch} placeholder={fixedUniversity === null ? "Search universities, faculties or departments" : "Search faculties or departments"} />
       </View>
       {[universities, faculties, departments].some((q) => q.isPending && !q.isError) && ![universities, faculties, departments].some((q) => q.isError) ? <Loading /> : !universities.data || !faculties.data || !departments.data ? <View style={styles.header}>
         <Notice error message={getAuthErrorMessage(queries.find((q) => q.isError)?.error)} />
@@ -169,7 +171,7 @@ function AcademicHierarchy() {
                 <ThemedText>{university.is_active ? 'University' : 'Inactive'}</ThemedText>
                 <Leadership kind="university" item={university} />
               </View>
-              {more('university', university)}
+              {fixedUniversity === null && more('university', university)}
             </View>
             {facultyList.filter((f) => f.university?.id === university.id && (!term || matches(university.name) || matches(f.name) || departmentList.some((d) => d.faculty?.id === f.id && matches(d.name)))).map((faculty, index) => {
               const open = expanded[faculty.id] ?? (index === 0 || !!term)
