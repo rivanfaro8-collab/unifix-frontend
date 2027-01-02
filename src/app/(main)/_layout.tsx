@@ -6,7 +6,7 @@ import { View, useWindowDimensions } from 'react-native'
 import { Drawer } from 'react-native-drawer-layout'
 import { AppProviders } from '@/providers/app-providers'
 import SessionGate from '@/components/layout/SessionGate'
-import { isSuperAdmin } from '@/features/admin/access'
+import { canAccessAdmin, isSuperAdmin } from '@/features/admin/access'
 import AppDrawer from '@/components/layout/AppDrawer'
 import AppHeader from '@/components/layout/AppHeader'
 import { useAppTheme } from '@/store/theme-store'
@@ -16,7 +16,9 @@ export default function MainLayout() {
   const theme = useAppTheme()
   const session = useAuthStore((state) => state.sessionVersion)
   const signedIn = useAuthStore((state) => state.isAuthenticated)
-  const superAdmin = isSuperAdmin(useAuthStore((state) => state.user))
+  const user = useAuthStore((state) => state.user)
+  const superAdmin = isSuperAdmin(user)
+  const admin = canAccessAdmin(user)
   const status = useAuthStore((state) => state.sessionStatus)
   const { t } = useTranslation()
   const { width } = useWindowDimensions()
@@ -47,17 +49,17 @@ export default function MainLayout() {
           }} />
           <Tabs.Screen name='user-management' options={{
             title: t('Users'),
-            href: superAdmin ? undefined : null,
+            href: admin ? undefined : null,
             tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={typeof color === 'string' ? color : theme.text} />
           }} />
           <Tabs.Screen name='universities' options={{
-            title: t('Universities'),
-            href: superAdmin ? undefined : null,
+            title: t(superAdmin ? 'Universities' : 'Organization'),
+            href: admin ? undefined : null,
             tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={size} color={typeof color === 'string' ? color : theme.text} />
           }} />
           <Tabs.Screen name='buildings' options={{
             title: t('Buildings'),
-            href: superAdmin ? undefined : null,
+            href: admin ? undefined : null,
             tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={typeof color === 'string' ? color : theme.text} />
           }} />
           <Tabs.Screen name='profile' options={{

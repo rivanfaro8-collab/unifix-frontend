@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '@/store/auth-store'
 import { useAppTheme } from '@/store/theme-store'
 import { getAuthErrorMessage } from '@/features/auth/auth.service'
-import { isSuperAdmin, displayAccountType } from '@/features/admin/access'
+import { canAccessAdmin, universityAdminId, displayAccountType } from '@/features/admin/access'
 import { type ManagedUser } from '@/features/admin/admin.service'
 import ThemedText from '@/components/ui/ThemedText'
 import ThemedTextInput from '@/components/ui/ThemedTextInput'
@@ -21,7 +21,8 @@ export default function UserManagement() {
   const theme = useAppTheme()
   const { t } = useTranslation()
   const me = useAuthStore((state) => state.user)
-  const allowed = isSuperAdmin(me)
+  const allowed = canAccessAdmin(me)
+  const fixedUniversity = universityAdminId(me)
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState<ManagedUser | null>(null)
@@ -32,7 +33,8 @@ export default function UserManagement() {
   const departments = useQuery({ ...adminQueries.departments, enabled: allowed })
   const refreshing = useIsFetching({ queryKey: ['admin'] }) > 0
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [universityId, setUniversityId] = useState(0)
+  const [selectedUniversity, setUniversityId] = useState(0)
+  const universityId = fixedUniversity ?? selectedUniversity
   const [facultyId, setFacultyId] = useState(0)
   const [departmentId, setDepartmentId] = useState(0)
   const [status, setStatus] = useState('all')
@@ -47,7 +49,7 @@ export default function UserManagement() {
       && (role === 'all' || item.roles?.some((r) => r.name === role))
       && matchesLocation(item, universityId, facultyId, departmentId, faculties.data ?? [], departments.data ?? []))
   }, [search, query.data, t, status, role, universityId, facultyId, departmentId, faculties.data, departments.data])
-  const filterCount = Number(!!universityId) + Number(!!facultyId) + Number(!!departmentId) + Number(status !== 'all') + Number(role !== 'all')
+  const filterCount = Number(fixedUniversity === null && !!universityId) + Number(!!facultyId) + Number(!!departmentId) + Number(status !== 'all') + Number(role !== 'all')
   const clearFilters = () => { setUniversityId(0); setFacultyId(0); setDepartmentId(0); setStatus('all'); setRole('all') }
   if (!allowed) return <Redirect href={'/(main)/dashboard' as Href} />
 
@@ -90,8 +92,8 @@ export default function UserManagement() {
           )} />
       )}
       {filtersOpen && <AdminModal title="Filters" onClose={() => setFiltersOpen(false)}>
-        <ChoiceField label="University" value={universityId} onChange={(value) => { setUniversityId(value); setFacultyId(0); setDepartmentId(0) }}
-          options={[{ value: 0, label: 'All universities' }, ...(universities.data ?? []).map((u) => ({ value: u.id, label: u.name, translated: false }))]} />
+        {fixedUniversity === null && <ChoiceField label="University" value={universityId} onChange={(value) => { setUniversityId(value); setFacultyId(0); setDepartmentId(0) }}
+          options={[{ value: 0, label: 'All universities' }, ...(universities.data ?? []).map((u) => ({ value: u.id, label: u.name, translated: false }))]} />}
         <ChoiceField label="Faculty" value={facultyId} disabled={!universityId} onChange={(value) => { setFacultyId(value); setDepartmentId(0) }}
           options={[{ value: 0, label: 'All faculties' }, ...(faculties.data ?? []).filter((f) => f.university?.id === universityId).map((f) => ({ value: f.id, label: f.name, translated: false }))]} />
         <ChoiceField label="Department" value={departmentId} disabled={!facultyId} onChange={setDepartmentId}
