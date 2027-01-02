@@ -6,7 +6,9 @@ interface ApiResponse<T> { success: boolean; message: string; data: T }
 
 export type Organization = { id: number; name: string; is_active: number | boolean }
 export type NamedRecord = { id: number; name: string }
-export type Building = NamedRecord
+export type Building = NamedRecord & { university_id: number | null }
+export type Floor = NamedRecord & { building?: NamedRecord }
+export type Room = NamedRecord & { code: string; floor?: NamedRecord; is_active: boolean | number }
 export type Faculty = Organization & { university?: NamedRecord; admin?: NamedRecord | null }
 export type Department = Organization & { faculty?: NamedRecord; admin?: NamedRecord | null }
 export type ManagedUser = Omit<AuthUser, 'scopes' | 'is_active'> & {
@@ -49,6 +51,9 @@ export const adminKeys = {
   users: ['admin', 'users'] as const,
   universities: ['admin', 'universities'] as const,
   buildings: ['admin', 'buildings'] as const,
+  floors: ['admin', 'floors'] as const,
+  rooms: ['admin', 'rooms'] as const,
+  buildingDepartments: (id: number) => ['admin', 'building-departments', id] as const,
   allFaculties: ['admin', 'faculties'] as const,
   allDepartments: ['admin', 'departments'] as const,
   managerBuildings: (userId: number) => ['admin', 'manager-buildings', userId] as const,
@@ -195,4 +200,64 @@ export async function getScopeName(scopeType: ScopeType, scopeId: number, signal
   const { data } = await api.get<ApiResponse<NamedRecord>>(`${organizationPaths[kind]}/${scopeId}`, { signal })
   if (!data.success || data.data?.id !== scopeId) throw new Error(data.message || 'Unable to load data.')
   return data.data.name
+}
+
+// Physical locations belong directly to a university. Department links are optional.
+export const listFloors = (signal?: AbortSignal) => allPages<Floor>('/floors', {}, signal)
+export const listRooms = (signal?: AbortSignal) => allPages<Room>('/rooms', {}, signal)
+export const listFloorRooms = (id: number, signal?: AbortSignal) =>
+  allPages<Room>('/rooms', { 'filter[floor_id]': id }, signal)
+
+export const listBuildingDepartments = (id: number, signal?: AbortSignal) =>
+  allPages<NamedRecord>(`/buildings/${id}/building-departments`, {}, signal)
+
+async function locationWrite<T>(method: 'post' | 'put', path: string, payload: object): Promise<T> {
+  const { data } = await api[method]<ApiResponse<T>>(path, payload)
+  if (!data.success || !data.data) throw new Error(data.message || 'Unable to save location.')
+  return data.data
+}
+export const createBuilding = (name: string, university_id: number) => locationWrite<Building>('post', '/buildings', { name, university_id })
+export const updateBuilding = (id: number, name: string, university_id: number) => locationWrite<Building>('put', `/buildings/${id}`, { name, university_id })
+export function isOtherRoom(room: Pick<Room, 'name' | 'code'>) {
+  return /^others?$/i.test(room.name?.trim() ?? '') || /^other-/i.test(room.code?.trim() ?? '')
+}
+export function otherRoomCode(buildingId: number) {
+  return `OTHER-${buildingId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+export async function createFloor(building: Building, name: string): Promise<Floor> {
+  // Supported nested payload creates both records in the existing backend transaction.
+  // The create resource omits the room ID and parent; attach the known parent locally.
+  const floor = await locationWrite<Floor>('post', '/floors', {
+    building_id: building.id, name, rooms: [{ name: 'Other', code: otherRoomCode(building.id) }],
+  })
+  return { ...floor, building }
+}
+export const renameFloor = (id: number, name: string) => locationWrite<Floor>('put', `/floors/${id}`, { name })
+export async function createRoom(floor: Floor, name: string, code: string) {
+  const room = await locationWrite<Room>('post', '/rooms', { floor_id: floor.id, name, code, is_active: true })
+  return { ...room, floor: { id: floor.id, name: floor.name } }
+}
+export const updateRoom = (id: number, name: string, code: string) => locationWrite<Room>('put', `/rooms/${id}`, { name, code })
+export type LocationKind = 'building' | 'floor' | 'room'
+export async function deleteLocation(kind: LocationKind, id: number) {
+  // Existing foreign keys restrict maintenance-history deletion; the building/floor
+  // controllers roll back their child deletions if any foreign key rejects the write.
+  const { data } = await api.delete<ApiResponse<unknown>>(`/${kind}s/${id}`)
+  if (!data.success) throw new Error(data.message)
+}
+export async function changeBuildingDepartment(buildingId: number, departmentId: number, add: boolean) {
+  const { data } = add
+    ? await api.post<ApiResponse<unknown>>(`/buildings/${buildingId}/assign-department`, { department_id: departmentId })
+    : await api.delete<ApiResponse<unknown>>(`/buildings/${buildingId}/departments/${departmentId}`)
+  if (!data.success) throw new Error(data.message)
+}
+
+export function buildingsForUniversity(buildings: Building[], universityId: number | null): Building[] {
+  return universityId === null ? [] : buildings.filter((building) => building.university_id === universityId)
+}
+
+export function managerUniversityId(user: ManagedUser): number | null {
+  const scopes = user.scopes?.filter((scope) => scope.role_name === 'MANAGER' && scope.scope_type === 'UNIVERSITY') ?? []
+  const ids = [...new Set(scopes.map((scope) => scope.scope_id))]
+  return ids.length === 1 && typeof ids[0] === 'number' && ids[0] > 0 ? ids[0] : null
 }

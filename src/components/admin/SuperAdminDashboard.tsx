@@ -16,6 +16,7 @@ export default function SuperAdminDashboard() {
   const client = useQueryClient()
   const users = useQuery(adminQueries.users)
   const universities = useQuery(adminQueries.universities)
+  const buildings = useQuery(adminQueries.buildings)
   const refreshing = useIsFetching({ queryKey: ['admin'] }) > 0
   return (
     <ThemedView style={{ flex: 1 }}>
@@ -33,9 +34,11 @@ export default function SuperAdminDashboard() {
           <Stat label="Users" value={users.data?.length} icon="people-outline" onPress={() => router.navigate('/(main)/user-management' as Href)} />
           <Stat label="Universities" value={universities.data?.length} icon="business-outline" onPress={() => router.navigate('/(main)/universities' as Href)} />
         </View>
-        {(users.isError || universities.isError) && <Notice error message="Some dashboard data could not be loaded." />}
+        {(users.isError || universities.isError || buildings.isError) && <Notice error message="Some dashboard data could not be loaded." />}
+        <Stat label="Buildings" value={buildings.data?.length} icon="home-outline" onPress={() => router.navigate('/(main)/buildings' as Href)} />
         <ThemedText title style={styles.section}>Administration</ThemedText>
         <ManagementLink label="Manage users" icon="people-outline" onPress={() => router.navigate('/(main)/user-management' as Href)} />
+        <ManagementLink label="Manage buildings" icon="home-outline" onPress={() => router.navigate('/(main)/buildings' as Href)} />
         <ManagementLink label="Manage universities" icon="business-outline" onPress={() => router.navigate('/(main)/universities' as Href)} />
       </ScrollView>
     </ThemedView>
