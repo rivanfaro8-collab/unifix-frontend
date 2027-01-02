@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { getAuthErrorMessage } from '@/features/auth/auth.service'
-import { setAccountActive, updateAccount, resetAccountPassword, deleteAccount, type ManagedUser } from '@/features/admin/admin.service'
+import { setAccountActive, updateAccount, resetAccountPassword, deleteAccount, managerUniversityId, type ManagedUser } from '@/features/admin/admin.service'
 import { displayAccountType } from '@/features/admin/access'
 import { adminQueries, cacheUser, removeCachedUser, scopeName } from '@/features/admin/admin.cache'
 import ThemedText from '@/components/ui/ThemedText'
 import ThemedTextInput from '@/components/ui/ThemedTextInput'
 import { ActionButton, AdminModal, Notice } from './AdminUI'
-import ManagerBuildingEditor from './ManagerBuildingEditor'
+import ManagerBuildingEditor, { useManagerBuildingDraft } from './ManagerBuildingEditor'
 
 export default function AccountDetails({ user, onClose }: { user: ManagedUser; onClose: () => void }) {
   const { t } = useTranslation()
@@ -27,20 +27,32 @@ export default function AccountDetails({ user, onClose }: { user: ManagedUser; o
   const protectedAccount = user.type === 'Super Admin' || user.roles?.some((role) => role.name === 'SUPER_ADMIN')
 
   const isManager = user.roles?.some((role) => role.name === 'MANAGER') || user.type === 'Manager'
+  const manager = useManagerBuildingDraft(user.id, managerUniversityId(record), !protectedAccount && isManager)
+  const profileChanged = name.trim() !== record.name || email.trim() !== record.email || phone.trim() !== (record.phone ?? '')
+  const assignmentChanged = isManager && manager.changed
+  const canSave = !busy && (profileChanged || assignmentChanged) && (!assignmentChanged || manager.valid)
 
   async function save() {
-    if (busy || protectedAccount) return
+    if (!canSave || protectedAccount) return
     setFailed(true); setMessage('')
-    if (!name.trim() || !/^07[0-9]{9}$/.test(phone.trim())) { setMessage('Enter a name and a valid Iraqi phone number.'); return }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setMessage('Enter a valid email address.'); return }
+    if (profileChanged && (!name.trim() || !/^07[0-9]{9}$/.test(phone.trim()))) { setMessage('Enter a name and a valid Iraqi phone number.'); return }
+    if (profileChanged && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setMessage('Enter a valid email address.'); return }
     setBusy(true)
+    let profileSaved = false
     try {
-      const updated = await updateAccount(user.id, { name: name.trim(), phone: phone.trim(), email: email.trim() })
-      setRecord((previous) => ({ ...previous, ...updated, roles: updated.roles ?? previous.roles, scopes: updated.scopes ?? previous.scopes }))
-      await cacheUser(queryClient, { ...record, ...updated, roles: updated.roles ?? record.roles, scopes: updated.scopes ?? record.scopes })
-      setEmail(updated.email)
+      if (profileChanged) {
+        const updated = await updateAccount(user.id, { name: name.trim(), phone: phone.trim(), email: email.trim() })
+        const merged = { ...record, ...updated, roles: updated.roles ?? record.roles, scopes: updated.scopes ?? record.scopes }
+        setRecord(merged)
+        await cacheUser(queryClient, merged)
+        setName(updated.name); setEmail(updated.email); setPhone(updated.phone ?? '')
+        profileSaved = true
+      }
+      if (assignmentChanged) await manager.save()
       setFailed(false); setMessage('Account updated.')
-    } catch (err) { setMessage(getAuthErrorMessage(err)) }
+    } catch (err) {
+      setMessage((profileSaved ? t('Account details saved, but building assignments need attention.') + '\n' : '') + getAuthErrorMessage(err))
+    }
     finally { setBusy(false) }
   }
 
@@ -109,22 +121,22 @@ export default function AccountDetails({ user, onClose }: { user: ManagedUser; o
         {record.scopes.map((scope) => <ScopeLabel key={scope.user_scope_id} scope={scope} />)}
       </View>}
       {protectedAccount ? <Notice message="Developer account — changes are disabled." /> : <>
-        <ActionButton label={busy ? 'Saving...' : 'Save changes'} onPress={() => void save()} disabled={busy} />
-        <ActionButton label={record.is_active ? 'Deactivate account' : 'Activate account'} onPress={confirmStatus} danger={!!record.is_active} disabled={busy} />
+        {isManager && <ManagerBuildingEditor editor={manager} busy={busy} />}
+        {resetOpen && <View style={{ gap: 8, marginTop: 12 }}>
+          <ThemedText title>Reset password</ThemedText>
+          <Notice message="Resetting this password will sign the user out of existing sessions." />
+          <ThemedTextInput value={password} onChangeText={setPassword} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="New password" />
+          <ThemedTextInput value={confirmation} onChangeText={setConfirmation} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="Confirm password" />
+          <ActionButton label="Cancel" onPress={() => { setResetOpen(false); setPassword(''); setConfirmation(''); setMessage('') }} disabled={busy} />
+        </View>}
+        <View style={styles.actions}>
+          <ActionButton label={busy ? 'Saving...' : 'Save changes'} onPress={() => void save()} disabled={!canSave} />
+          <ActionButton label={resetOpen ? 'Confirm password reset' : 'Reset password'} icon="key-outline"
+            onPress={() => { if (resetOpen) void resetPassword(); else { setResetOpen(true); setMessage('') } }} disabled={busy} />
+          <ActionButton label={record.is_active ? 'Deactivate account' : 'Activate account'} onPress={confirmStatus} danger={!!record.is_active} disabled={busy} />
+          <ActionButton label="Delete account" icon="trash-outline" onPress={confirmDeletion} disabled={busy} danger />
+        </View>
       </>}
-      {!protectedAccount && isManager && <ManagerBuildingEditor userId={user.id} busy={busy} setBusy={setBusy} />}
-      {!protectedAccount && <View style={{ gap: 5, marginTop: 12 }}>
-        {!resetOpen ? <ActionButton label="Reset password" icon="key-outline" onPress={() => { setResetOpen(true); setMessage('') }} disabled={busy} /> :
-          <View style={{ gap: 8 }}>
-            <ThemedText title>Reset password</ThemedText>
-            <Notice message="Resetting this password will sign the user out of existing sessions." />
-            <ThemedTextInput value={password} onChangeText={setPassword} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="New password" />
-            <ThemedTextInput value={confirmation} onChangeText={setConfirmation} editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="Confirm password" />
-            <ActionButton label={busy ? 'Saving...' : 'Reset password'} onPress={() => void resetPassword()} disabled={busy} />
-            <ActionButton label="Cancel" onPress={() => { setResetOpen(false); setPassword(''); setConfirmation(''); setMessage('') }} disabled={busy} />
-          </View>}
-        <ActionButton label="Delete user" icon="trash-outline" onPress={confirmDeletion} disabled={busy} danger />
-      </View>}
       {message ? <Notice message={message} error={failed} /> : null}
     </AdminModal>
   )
@@ -139,4 +151,4 @@ function ScopeLabel({ scope }: { scope: NonNullable<ManagedUser['scopes']>[numbe
   return <ThemedText translate={false}>{t(scope.scope_type)}: {name ?? (scope.scope_id === null ? t('Not assigned') : '#' + scope.scope_id)}</ThemedText>
 }
 
-const styles = StyleSheet.create({ heading: { fontSize: 20, fontWeight: '800' } })
+const styles = StyleSheet.create({ heading: { fontSize: 20, fontWeight: '800' }, actions: { gap: 5, marginTop: 16 } })

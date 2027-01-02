@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { getAuthErrorMessage } from '@/features/auth/auth.service'
 import { ACCOUNT_TYPES, type AccountType } from '@/features/admin/access'
-import { adminKeys, createAccount } from '@/features/admin/admin.service'
+import { adminKeys, createAccount, buildingsForUniversity } from '@/features/admin/admin.service'
 import { adminQueries, cacheUser } from '@/features/admin/admin.cache'
 import ThemedTextInput from '@/components/ui/ThemedTextInput'
 import ThemedText from '@/components/ui/ThemedText'
@@ -28,6 +28,8 @@ export default function AccountForm({ onClose }: { onClose: () => void }) {
   const account = availableTypes.find((item) => item.type === type)
 
   const buildings = useQuery(adminQueries.buildings)
+  const availableBuildings = buildingsForUniversity(buildings.data ?? [], universityId)
+  const validBuildingSelection = buildingIds.length > 0 && buildingIds.every((id) => availableBuildings.some((building) => building.id === id))
   const universities = useQuery(adminQueries.universities)
   const faculties = useQuery(adminQueries.faculties)
   const departments = useQuery(adminQueries.departments)
@@ -48,7 +50,7 @@ export default function AccountForm({ onClose }: { onClose: () => void }) {
       || (account.scope === 'DEPARTMENT' && (!departments.isSuccess || !departments.data.some((item) => item.id === departmentId && !!item.is_active && item.faculty?.id === facultyId)))) {
       setError('Select the assigned location.'); return
     }
-    if (account.role === 'MANAGER' && (!buildings.isSuccess || !buildingIds.length || buildingIds.some((id) => !buildings.data.some((building) => building.id === id)))) {
+    if (account.role === 'MANAGER' && (!buildings.isSuccess || !validBuildingSelection)) {
       setError('Select at least one building.'); return
     }
     setBusy(true)
@@ -60,10 +62,10 @@ export default function AccountForm({ onClose }: { onClose: () => void }) {
         ...(account.role === 'MANAGER' ? { building_ids: buildingIds } : {}),
       })
       setPassword(''); setConfirmation('')
-      await cacheUser(queryClient, created)
       if (account.role === 'MANAGER') {
         queryClient.setQueryData(adminKeys.managerBuildings(created.id), buildings.data?.filter((b) => buildingIds.includes(b.id)))
       }
+      await cacheUser(queryClient, created)
       onClose()
     } catch (err) { setError(getAuthErrorMessage(err)) }
     finally { setBusy(false) }
@@ -107,14 +109,14 @@ export default function AccountForm({ onClose }: { onClose: () => void }) {
           {departments.isSuccess && !departments.data.some((item) => !!item.is_active && item.faculty?.id === facultyId) && <Notice message="No active departments found." />}
         </>}
       </View>}
-      {account?.role === 'MANAGER' && <>
+      {account?.role === 'MANAGER' && universityId !== null && <>
         {buildings.isPending ? <Loading /> : buildings.isError ? <>
           <Notice error message={getAuthErrorMessage(buildings.error)} />
           <ActionButton label="Retry" onPress={() => void buildings.refetch()} disabled={busy} />
-        </> : <BuildingPicker buildings={buildings.data} selected={buildingIds} onChange={setBuildingIds} disabled={busy || universityId === null} />}
+        </> : <BuildingPicker buildings={availableBuildings} selected={buildingIds} onChange={setBuildingIds} disabled={busy || universityId === null} />}
       </>}
       {error ? <Notice error message={error} /> : null}
-      <ActionButton label={busy ? 'Saving...' : 'Create account'} disabled={busy || (account?.role === 'MANAGER' && (!buildingIds.length || !buildings.isSuccess || universityId === null))} onPress={() => void submit()} />
+      <ActionButton label={busy ? 'Saving...' : 'Create account'} disabled={busy || (account?.role === 'MANAGER' && (!validBuildingSelection || !buildings.isSuccess || universityId === null))} onPress={() => void submit()} />
     </AdminModal>
   )
 }

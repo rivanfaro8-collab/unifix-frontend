@@ -55,6 +55,11 @@ export default function MainLayout() {
             href: superAdmin ? undefined : null,
             tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'business' : 'business-outline'} size={size} color={typeof color === 'string' ? color : theme.text} />
           }} />
+          <Tabs.Screen name='buildings' options={{
+            title: t('Buildings'),
+            href: superAdmin ? undefined : null,
+            tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'home' : 'home-outline'} size={size} color={typeof color === 'string' ? color : theme.text} />
+          }} />
           <Tabs.Screen name='profile' options={{
             title: t('Profile'),
             tabBarIcon: ({ color, size, focused }) => <Ionicons name={focused ? 'person-circle' : 'person-circle-outline'} size={size} color={typeof color === 'string' ? color : theme.text} />
